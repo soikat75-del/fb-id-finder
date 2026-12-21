@@ -9,8 +9,7 @@
 <body>
 <main>
   <h1>Facebook ID Finder</h1>
-  <p class="sub">একাধিক Facebook লিংক পেস্ট করুন, numeric User ID বের হবে।</p>
-  <p class="warn">যেকোনো ডিভাইসের ব্রাউজারে চলবে। share, fb.me বা username লিংকে সার্ভার থেকে ID খোঁজা হয়, তাই সব লিংকে ID নাও মিলতে পারে।</p>
+  <p class="sub">Facebook লিংক পেস্ট করুন, প্রতিটি লিংক একটা একটা করে খুলে User ID বের হবে।</p>
 
   <section class="card">
     <textarea id="input" spellcheck="false" placeholder="https://www.facebook.com/profile.php?id=61597888438025&#10;https://www.facebook.com/share/1G8XM4eKCh/&#10;..."></textarea>
@@ -30,10 +29,6 @@
         </select>
       </label>
     </div>
-    <details>
-      <summary>অন্য রিজলভার URL (সাধারণত লাগবে না)</summary>
-      <div class="row"><input type="url" id="resolver" placeholder="https://fb-id.your-name.workers.dev"></div>
-    </details>
     <div class="bar"><i id="bar"></i></div>
   </section>
 

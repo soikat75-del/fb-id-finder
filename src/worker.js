@@ -2,6 +2,7 @@ const ALLOWED_HOSTS = /(^|\.)(facebook\.com|fb\.com|fb\.me|fb\.watch)$/i;
 const URL_RX = [
   /profile\.php\?(?:[^#\s]*?&)?id=(\d{5,})/,
   /facebook\.com\/people\/[^\/\s?#]+\/(\d{5,})/,
+  /facebook\.com\/(\d{5,})(?:[\/?#]|$)/,
   /fb:\/\/(?:profile|page|group)\/(\d{5,})/
 ];
 const HTML_RX = [
@@ -9,6 +10,8 @@ const HTML_RX = [
   /"pageID":"(\d{5,})"/, /"page_id":"(\d{5,})"/, /fb:\/\/(?:profile|page|group)\/(\d{5,})/,
   /"owner":\{"__typename":"User","id":"(\d{5,})"/, /"actorID":"(\d{5,})"/
 ];
+// "এই কনটেন্ট এখন নেই" ধরনের পেজ চেনার বাক্য
+const GONE_RX = /This content isn(?:'|’|&#039;|&#x27;)t available right now|This (?:page|content) isn(?:'|’|&#039;|&#x27;)t available|Content Not Found|The link you followed may be broken/i;
 const AGENTS = [
   "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)",
   "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36",
@@ -28,55 +31,59 @@ function allowed(u) {
 }
 
 async function attempt(target, ua) {
-  let url = target, status = 0, title = "";
+  let url = target, status = 0, html = "", id = null, method = "";
   for (let hop = 0; hop < 8; hop++) {
-    const id = fromUrl(url);
-    if (id) return { id, method: "redirect থেকে", finalUrl: url };
-    const res = await fetch(url, {
-      redirect: "manual",
-      headers: { "user-agent": ua, "accept": "text/html,application/xhtml+xml", "accept-language": "en-US,en;q=0.9" }
-    });
+    if (!id) { const i = fromUrl(url); if (i) { id = i; method = hop ? "redirect থেকে" : "লিংকেই ছিল"; } }
+    let res;
+    try {
+      res = await fetch(url, {
+        redirect: "manual",
+        headers: { "user-agent": ua, "accept": "text/html,application/xhtml+xml", "accept-language": "en-US,en;q=0.9" }
+      });
+    } catch (e) { if (id) break; throw e; }
     status = res.status;
     const loc = res.headers.get("location");
     if (status >= 300 && status < 400 && loc) {
       url = new URL(loc, url).toString();
-      if (!allowed(url)) return { finalUrl: url, status, note: "অন্য ডোমেইনে চলে গেছে" };
+      if (!allowed(url)) break;
       continue;
     }
-    const html = await res.text();
-    const i0 = fromUrl(url);
-    if (i0) return { id: i0, method: "শেষ ঠিকানা থেকে", finalUrl: url };
+    html = await res.text();
+    break;
+  }
+  if (!id) { const i = fromUrl(url); if (i) { id = i; method = "শেষ ঠিকানা থেকে"; } }
+  if (!id) {
     for (const rx of [/rel="canonical" href="([^"]+)"/, /property="og:url" content="([^"]+)"/,
                       /property="al:android:url" content="([^"]+)"/, /property="al:ios:url" content="([^"]+)"/]) {
       const m = rx.exec(html); const i = m && fromUrl(m[1]);
-      if (i) return { id: i, method: "পেজের meta থেকে", finalUrl: url };
+      if (i) { id = i; method = "পেজের meta থেকে"; break; }
     }
-    for (const rx of HTML_RX) {
-      const m = rx.exec(html);
-      if (m) return { id: m[1], method: "পেজের কোড থেকে", finalUrl: url };
-    }
-    const t = /<title[^>]*>([^<]*)/i.exec(html); title = t ? t[1].trim().slice(0, 60) : "";
-    return { finalUrl: url, status, title };
   }
-  return { finalUrl: url, status, note: "অনেক বেশি redirect" };
+  if (!id) for (const rx of HTML_RX) { const m = rx.exec(html); if (m) { id = m[1]; method = "পেজের কোড থেকে"; break; } }
+  const t = /<title[^>]*>([^<]*)/i.exec(html);
+  return { id, method, finalUrl: url, status, title: t ? t[1].trim().slice(0, 60) : "", unavailable: GONE_RX.test(html) };
 }
 
 async function handle(req) {
-  const target = new URL(req.url).searchParams.get("url");
+  let target = new URL(req.url).searchParams.get("url") || "";
+  target = target.replace(/^http:/i, "https:");
   if (!target || !allowed(target)) return out({ error: "অবৈধ বা অনুমোদিত নয় এমন লিংক" }, 400);
-  let last = null;
-  try {
-    for (const ua of AGENTS) {
+  let best = null, gone = false, last = null, err = null;
+  for (const ua of AGENTS) {
+    try {
       last = await attempt(target, ua);
-      if (last.id) return out(last);
-    }
-  } catch (e) {
-    return out({ error: "ত্রুটি: " + e.message }, 500);
+      if (last.id && !best) best = last;
+      if (last.unavailable) gone = true;
+    } catch (e) { err = e; }
+    if (gone && best) break;
+    if (gone && !best) break;
   }
+  if (best) return out({ id: best.id, method: best.method, finalUrl: best.finalUrl, unavailable: gone });
+  if (!last) return out({ error: "ত্রুটি: " + (err && err.message) }, 500);
+  if (gone) return out({ unavailable: true, error: "পেজ খুলেছে কিন্তু কনটেন্ট অনুপলব্ধ, তাই ID পাওয়া যায়নি।" });
   const login = /\/login|checkpoint/i.test(last.finalUrl || "");
-  const why = login ? "Facebook লগইন চাইছে" : "পেজে ID মেলেনি";
   return out({
-    error: why + " (সার্ভার থেকে খোলা হয়েছে)। শেষ ঠিকানা: " + last.finalUrl +
+    error: (login ? "Facebook লগইন চাইছে" : "পেজে ID মেলেনি") + " (সার্ভার থেকে খোলা হয়েছে)। শেষ ঠিকানা: " + last.finalUrl +
            " | স্ট্যাটাস: " + (last.status || "?") + (last.title ? " | শিরোনাম: " + last.title : "")
   });
 }
