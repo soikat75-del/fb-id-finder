@@ -90,16 +90,17 @@ function render() {
       const d = el("span", "id", it.eid);
       if (it.method) d.title = it.method;
       const b = el("button", "copy", "কপি");
-      b.addEventListener("click", () => copy(it.eid, b));
+      b.title = it.main ? "কপি করলে DUPLICATE লেখা কপি হবে" : "ID কপি";
+      b.addEventListener("click", () => copy(it.main ? "DUPLICATE" : it.eid, b));
       d.appendChild(b); box.appendChild(d);
     }
     if (it.main) box.appendChild(el("span", "pill wait", "ডুপ্লিকেট #" + it.main));
-    else if (it.state === "ok") box.appendChild(el("span", "pill ok", STATE_TEXT.ok));
+    else if (it.state === "ok") { if (!it.egone) box.appendChild(el("span", "pill ok", STATE_TEXT.ok)); }
     else if (it.state === "bad") { if (!(it.egone && !it.eid)) box.appendChild(el("span", "pill bad", STATE_TEXT.bad)); }
     else box.appendChild(el("span", "pill wait", STATE_TEXT[it.state] || ""));
     if (it.egone) {
-      const g = el("span", "pill bad", "অনুপলব্ধ (সাসপেন্ড?)");
-      g.title = "This content isn't available right now। আইডি সম্ভবত সাসপেন্ড, তবে ডিলিট বা ব্লকও হতে পারে।";
+      const g = el("span", "pill bad", "সাসপেন্ড");
+      g.title = "This content isn't available right now। ডিলিট বা ব্লকের ক্ষেত্রেও এই বার্তা আসতে পারে।";
       box.appendChild(g);
     }
     const msg = (it.egone && !it.eid) ? "" : (it.error || "");
@@ -171,7 +172,7 @@ $("stop").addEventListener("click", () => { stopFlag = true; });
 $("clear").addEventListener("click", () => { if (running) return; items = []; $("input").value = ""; render(); });
 $("copyAll").addEventListener("click", e => {
   analyze();
-  copy(items.map(x => x.eid || "পাওয়া যায়নি").join("\n"), e.target);
+  copy(items.map(x => x.main ? "DUPLICATE" : (x.eid || "পাওয়া যায়নি")).join("\n"), e.target);
 });
 $("csv").addEventListener("click", () => {
   analyze();
@@ -181,7 +182,7 @@ $("csv").addEventListener("click", () => {
       : x.eid ? (x.egone ? "found_but_unavailable" : "found")
       : (x.egone ? "unavailable" : "not_found");
     const note = (x.main ? "duplicate of #" + x.main + "; " : "") + (x.egone ? "unavailable; " : "") + (x.error || "");
-    return [i + 1, q(x.url), q(x.eid), q(status), q(note)].join(",");
+    return [i + 1, q(x.url), q(x.main ? "DUPLICATE" : x.eid), q(status), q(note)].join(",");
   });
   const blob = new Blob(["\ufeff" + ["no,link,user_id,status,note"].concat(rows).join("\n")], { type: "text/csv;charset=utf-8" });
   const a = document.createElement("a");

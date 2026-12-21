@@ -78,6 +78,13 @@ async function handle(req) {
     if (gone && best) break;
     if (gone && !best) break;
   }
+  // লিংকের ধরন ভেদে Facebook ভিন্ন পেজ দেখায়, তাই ID পেলে profile.php?id= ঠিকানাতেও অনুপলব্ধতা যাচাই করা হয়
+  if (best && !gone && !/profile\.php\?(?:[^#\s]*&)?id=/.test(target)) {
+    const canon = "https://www.facebook.com/profile.php?id=" + best.id;
+    for (const ua of AGENTS) {
+      try { const r = await attempt(canon, ua); if (r.unavailable) { gone = true; break; } } catch (e) {}
+    }
+  }
   if (best) return out({ id: best.id, method: best.method, finalUrl: best.finalUrl, unavailable: gone });
   if (!last) return out({ error: "ত্রুটি: " + (err && err.message) }, 500);
   if (gone) return out({ unavailable: true, error: "পেজ খুলেছে কিন্তু কনটেন্ট অনুপলব্ধ, তাই ID পাওয়া যায়নি।" });
