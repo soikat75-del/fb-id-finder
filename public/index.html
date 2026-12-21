@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Facebook ID Finder</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <h1>Facebook ID Finder</h1>
+  <p class="sub">একাধিক Facebook লিংক পেস্ট করুন, numeric User ID বের হবে।</p>
+  <p class="warn">যেকোনো ডিভাইসের ব্রাউজারে চলবে। share, fb.me বা username লিংকে সার্ভার থেকে ID খোঁজা হয়, তাই সব লিংকে ID নাও মিলতে পারে।</p>
+
+  <section class="card">
+    <textarea id="input" spellcheck="false" placeholder="https://www.facebook.com/profile.php?id=61597888438025&#10;https://www.facebook.com/share/1G8XM4eKCh/&#10;..."></textarea>
+    <div class="row">
+      <button class="primary" id="start">শুরু করুন</button>
+      <button id="stop" disabled>থামান</button>
+      <button id="retry" disabled>ব্যর্থগুলো আবার চালান</button>
+      <span class="grow"></span>
+      <span class="stat" id="stat"></span>
+    </div>
+    <div class="row">
+      <label class="stat">বিরতি
+        <select id="delay">
+          <option value="300">০.৩ সেকেন্ড</option>
+          <option value="1000" selected>১ সেকেন্ড</option>
+          <option value="3000">৩ সেকেন্ড</option>
+        </select>
+      </label>
+    </div>
+    <details>
+      <summary>অন্য রিজলভার URL (সাধারণত লাগবে না)</summary>
+      <div class="row"><input type="url" id="resolver" placeholder="https://fb-id.your-name.workers.dev"></div>
+    </details>
+    <div class="bar"><i id="bar"></i></div>
+  </section>
+
+  <section class="card" style="margin-top:14px">
+    <div class="row" style="margin-top:0">
+      <button id="copyAll" disabled>সব ID কপি</button>
+      <button id="csv" disabled>CSV ডাউনলোড</button>
+      <button id="clear">পরিষ্কার</button>
+    </div>
+    <div class="list" id="list"></div>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
