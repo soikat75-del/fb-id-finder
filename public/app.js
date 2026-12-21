@@ -50,55 +50,75 @@ async function resolveLink(url) {
 }
 
 // ---------- UI
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+// প্রতিটা সারির ফাইনাল ID, "মেইন" সারি (প্রথম যেখানে এই ID এসেছে) আর অনুপলব্ধ কিনা ঠিক করা
+function analyze() {
+  const firstId = {}, goneId = {};
+  items.forEach((it, i) => {
+    const o = it.state === "dup" ? (items[it.linkOf] || {}) : it;
+    it.eid = o.id || null;
+    it.rawGone = !!o.unavailable;
+    if (it.eid) {
+      if (firstId[it.eid] === undefined) firstId[it.eid] = i;
+      if (it.rawGone) goneId[it.eid] = true;
+    }
+  });
+  items.forEach((it, i) => {
+    it.egone = it.eid ? !!goneId[it.eid] : it.rawGone;
+    it.main = null;
+    if (it.eid && firstId[it.eid] !== i) it.main = firstId[it.eid] + 1;
+    else if (it.state === "dup") it.main = it.linkOf + 1;
+  });
+}
+
 function render() {
+  analyze();
   const list = $("list");
   list.textContent = "";
-  if (!items.length) {
-    const s = document.createElement("span"); s.className = "stat";
-    s.textContent = "লিংক পেস্ট করে শুরু করুন।"; list.appendChild(s);
-  }
-  const idFirst = {};
+  if (!items.length) list.appendChild(el("span", "stat", "লিংক পেস্ট করে শুরু করুন।"));
   items.forEach((it, i) => {
-    it.idDup = 0;
-    if (it.id) { if (idFirst[it.id] === undefined) idFirst[it.id] = i; else it.idDup = idFirst[it.id] + 1; }
-  });
-
-  items.forEach((it, i) => {
-    const box = document.createElement("div"); box.className = "item";
-    const top = document.createElement("div"); top.className = "top";
-    const n = document.createElement("span"); n.className = "num"; n.textContent = i + 1;
-    const l = document.createElement("span"); l.className = "link"; l.textContent = it.url;
-    const pill = document.createElement("span");
-    pill.className = "pill " + (it.state === "ok" ? "ok" : it.state === "bad" ? "bad" : "wait");
-    pill.textContent = (it.state === "bad" && it.unavailable && !it.id) ? "অনুপলব্ধ" : (STATE_TEXT[it.state] || "");
-    top.append(n, l, pill);
-    if (it.unavailable && it.id) {
-      const p2 = document.createElement("span"); p2.className = "pill bad"; p2.textContent = "অনুপলব্ধ"; top.appendChild(p2);
-    }
-    box.appendChild(top);
-    if (it.id) {
-      const d = document.createElement("div"); d.className = "id"; d.textContent = it.id;
-      const b = document.createElement("button"); b.className = "copy"; b.textContent = "কপি";
-      b.addEventListener("click", () => copy(it.id, b));
+    const box = el("div", "item");
+    box.appendChild(el("span", "num", i + 1));
+    const l = el("span", "link", it.url); l.title = it.url; box.appendChild(l);
+    if (it.eid) {
+      const d = el("span", "id", it.eid);
+      if (it.method) d.title = it.method;
+      const b = el("button", "copy", "কপি");
+      b.addEventListener("click", () => copy(it.eid, b));
       d.appendChild(b); box.appendChild(d);
     }
-    const note = (t, cls) => { const m = document.createElement("div"); m.className = "note" + (cls ? " " + cls : ""); m.textContent = t; box.appendChild(m); };
-    if (it.state === "dup") note("ডুপ্লিকেট: #" + it.dupOf + "-এর সাথে একই লিংক। আলাদা করে চালানো হয়নি।", "warnnote");
-    if (it.idDup) note("ডুপ্লিকেট: এই ID #" + it.idDup + "-এর সাথেও মিলেছে (লিংক আলাদা, ব্যক্তি একই)।", "warnnote");
-    if (it.unavailable) note("পেজ খুলেছে কিন্তু কনটেন্ট অনুপলব্ধ (This content isn't available right now)। আইডি সম্ভবত সাসপেন্ড, তবে ডিলিট বা ব্লকও হতে পারে।", "warnnote");
-    if (it.method) note(it.method);
-    if (it.error) note(it.error);
+    if (it.main) box.appendChild(el("span", "pill wait", "ডুপ্লিকেট #" + it.main));
+    else if (it.state === "ok") box.appendChild(el("span", "pill ok", STATE_TEXT.ok));
+    else if (it.state === "bad") { if (!(it.egone && !it.eid)) box.appendChild(el("span", "pill bad", STATE_TEXT.bad)); }
+    else box.appendChild(el("span", "pill wait", STATE_TEXT[it.state] || ""));
+    if (it.egone) {
+      const g = el("span", "pill bad", "অনুপলব্ধ (সাসপেন্ড?)");
+      g.title = "This content isn't available right now। আইডি সম্ভবত সাসপেন্ড, তবে ডিলিট বা ব্লকও হতে পারে।";
+      box.appendChild(g);
+    }
+    const msg = (it.egone && !it.eid) ? "" : (it.error || "");
+    if (msg) {
+      const n = el("div", "note", msg); n.title = msg;
+      n.addEventListener("click", () => n.classList.toggle("open"));
+      box.appendChild(n);
+    }
     list.appendChild(box);
   });
 
   const done = items.filter(x => x.state === "ok" || x.state === "bad" || x.state === "dup").length;
-  const ok = items.filter(x => x.id).length;
+  const ok = items.filter(x => x.eid).length;
   const failed = items.filter(x => x.state === "bad").length;
-  const dups = items.filter(x => x.state === "dup" || x.idDup).length;
+  const dups = items.filter(x => x.main).length;
   $("bar").style.width = (items.length ? done / items.length * 100 : 0) + "%";
   $("stat").textContent = items.length
-    ? done + "/" + items.length + " শেষ, " + ok + "টি ID পাওয়া গেছে" + (dups ? ", " + dups + "টি ডুপ্লিকেট" : "") : "";
-  $("copyAll").disabled = !ok; $("csv").disabled = !done; $("retry").disabled = running || !failed;
+    ? done + "/" + items.length + " শেষ, " + ok + "টি ID" + (dups ? ", " + dups + "টি ডুপ্লিকেট" : "") : "";
+  $("copyAll").disabled = !done; $("csv").disabled = !done; $("retry").disabled = running || !failed;
 }
 
 async function copy(text, btn) {
@@ -140,7 +160,7 @@ $("start").addEventListener("click", () => {
   const seen = {};
   items = links.map((url, i) => {
     const k = normKey(url);
-    if (seen[k] !== undefined) return { url, state: "dup", dupOf: seen[k] + 1 };
+    if (seen[k] !== undefined) return { url, state: "dup", linkOf: seen[k] };
     seen[k] = i;
     return { url, state: "wait" };
   });
@@ -150,19 +170,18 @@ $("retry").addEventListener("click", () => processItems(items.filter(x => x.stat
 $("stop").addEventListener("click", () => { stopFlag = true; });
 $("clear").addEventListener("click", () => { if (running) return; items = []; $("input").value = ""; render(); });
 $("copyAll").addEventListener("click", e => {
-  const ids = [...new Set(items.filter(x => x.id).map(x => x.id))];
-  copy(ids.join("\n"), e.target);
+  analyze();
+  copy(items.map(x => x.eid || "পাওয়া যায়নি").join("\n"), e.target);
 });
 $("csv").addEventListener("click", () => {
+  analyze();
   const q = s => '"' + String(s == null ? "" : s).replace(/"/g, '""') + '"';
   const rows = items.map((x, i) => {
-    const src = x.state === "dup" ? items[x.dupOf - 1] : x;
-    const id = src && src.id;
-    const status = x.state === "dup" ? "duplicate"
-      : x.id ? (x.unavailable ? "found_but_unavailable" : "found")
-      : (x.unavailable ? "unavailable" : "not_found");
-    const note = x.state === "dup" ? "duplicate of #" + x.dupOf : (x.idDup ? "same id as #" + x.idDup + "; " : "") + (x.error || x.method || "");
-    return [i + 1, q(x.url), q(id), q(status), q(note)].join(",");
+    const status = x.main ? "duplicate"
+      : x.eid ? (x.egone ? "found_but_unavailable" : "found")
+      : (x.egone ? "unavailable" : "not_found");
+    const note = (x.main ? "duplicate of #" + x.main + "; " : "") + (x.egone ? "unavailable; " : "") + (x.error || "");
+    return [i + 1, q(x.url), q(x.eid), q(status), q(note)].join(",");
   });
   const blob = new Blob(["\ufeff" + ["no,link,user_id,status,note"].concat(rows).join("\n")], { type: "text/csv;charset=utf-8" });
   const a = document.createElement("a");
